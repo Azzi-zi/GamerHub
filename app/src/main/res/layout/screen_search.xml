@@ -7,10 +7,15 @@
     android:background="#121216">
 
     <androidx.core.widget.NestedScrollView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:fillViewport="true"
-        android:clipToPadding="false">
+        android:clipToPadding="false"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -20,7 +25,6 @@
             android:paddingTop="24dp"
             android:paddingBottom="24dp">
 
-            <!-- Заголовок -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -33,19 +37,18 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Найди свою следующую игру"
+                android:text="Игры, публикации и игроки в одном месте"
                 android:textColor="#888892"
                 android:textSize="14sp" />
 
-            <!-- Поле поиска -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="22dp"
                 android:background="@drawable/bg_search"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="16dp"
+                android:paddingStart="14dp"
                 android:paddingEnd="12dp">
 
                 <TextView
@@ -57,12 +60,12 @@
                     android:textSize="30sp" />
 
                 <EditText
-                    android:id="@+id/searchGamesInput"
+                    android:id="@+id/searchGlobalInput"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@android:color/transparent"
-                    android:hint="Название игры..."
+                    android:hint="Что будем искать?"
                     android:imeOptions="actionSearch"
                     android:inputType="text"
                     android:paddingStart="8dp"
@@ -73,30 +76,19 @@
                     android:textSize="15sp" />
 
                 <ImageView
-                    android:id="@+id/clearSearchButton"
+                    android:id="@+id/clearGlobalSearchButton"
                     android:layout_width="24dp"
                     android:layout_height="24dp"
                     android:contentDescription="Очистить поиск"
                     android:src="@android:drawable/ic_menu_close_clear_cancel"
-                    app:tint="#888892"
-                    android:visibility="gone" />
-
+                    android:visibility="gone"
+                    app:tint="#888892" />
             </LinearLayout>
-
-            <!-- Категории -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
-                android:text="Категории"
-                android:textColor="#FFFFFF"
-                android:textSize="20sp"
-                android:textStyle="bold" />
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="16dp"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -105,7 +97,7 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/categoryAll"
+                        android:id="@+id/searchTabAll"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
                         android:background="@drawable/bg_category_active"
@@ -118,177 +110,129 @@
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/categoryAction"
+                        android:id="@+id/searchTabGames"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="8dp"
                         android:background="@drawable/bg_category"
                         android:gravity="center"
-                        android:paddingStart="20dp"
-                        android:paddingEnd="20dp"
-                        android:text="Экшен"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:text="Игры"
                         android:textColor="#AAAAAA"
                         android:textSize="14sp" />
 
                     <TextView
-                        android:id="@+id/categoryRpg"
+                        android:id="@+id/searchTabPosts"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="8dp"
                         android:background="@drawable/bg_category"
                         android:gravity="center"
-                        android:paddingStart="20dp"
-                        android:paddingEnd="20dp"
-                        android:text="RPG"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:text="Статьи"
                         android:textColor="#AAAAAA"
                         android:textSize="14sp" />
 
                     <TextView
-                        android:id="@+id/categorySandbox"
+                        android:id="@+id/searchTabPlayers"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="8dp"
                         android:background="@drawable/bg_category"
                         android:gravity="center"
-                        android:paddingStart="20dp"
-                        android:paddingEnd="20dp"
-                        android:text="Песочницы"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:text="Игроки"
                         android:textColor="#AAAAAA"
                         android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/categoryOnline"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/bg_category"
-                        android:gravity="center"
-                        android:paddingStart="20dp"
-                        android:paddingEnd="20dp"
-                        android:text="Онлайн"
-                        android:textColor="#AAAAAA"
-                        android:textSize="14sp" />
-
                 </LinearLayout>
             </HorizontalScrollView>
 
-            <!-- Популярные запросы -->
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="30dp"
-                android:text="Популярные запросы"
-                android:textColor="#FFFFFF"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
+                android:id="@+id/searchStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:orientation="vertical">
+                android:layout_marginTop="20dp"
+                android:text="Введи название игры, статьи или игрока"
+                android:textColor="#9999A5"
+                android:textSize="14sp" />
 
-                <TextView
-                    android:id="@+id/trendingMinecraft"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:background="@drawable/bg_category"
-                    android:gravity="center_vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:text="🔥    Minecraft"
-                    android:textColor="#DDDDDD"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/trendingGenshin"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_category"
-                    android:gravity="center_vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:text="🔥    Genshin Impact"
-                    android:textColor="#DDDDDD"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/trendingGta"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_category"
-                    android:gravity="center_vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:text="🔥    GTA VI"
-                    android:textColor="#DDDDDD"
-                    android:textSize="15sp" />
-
-            </LinearLayout>
-
-            <!-- Популярные игры -->
             <LinearLayout
+                android:id="@+id/searchGamesSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="30dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_marginTop="18dp"
+                android:orientation="vertical"
+                android:visibility="gone">
 
                 <TextView
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Популярные игры"
+                    android:text="Игры"
                     android:textColor="#FFFFFF"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/searchSeeAll"
-                    android:layout_width="wrap_content"
+                <com.example.gamerhub.NonScrollableRecyclerView
+                    android:id="@+id/searchGamesRecyclerView"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Все"
-                    android:textColor="#9B7AFF"
-                    android:textSize="14sp" />
-
+                    android:layout_marginTop="12dp"
+                    android:clipToPadding="false"
+                    android:nestedScrollingEnabled="false"
+                    android:paddingBottom="8dp" />
             </LinearLayout>
 
-            <!-- Карточки игр -->
-            <com.example.gamerhub.NonScrollableRecyclerView
-                android:id="@+id/searchGamesRecyclerView"
+            <LinearLayout
+                android:id="@+id/searchPostsSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:clipToPadding="false"
-                android:nestedScrollingEnabled="false"
-                android:paddingStart="1dp"
-                android:paddingEnd="1dp"
-                android:paddingBottom="8dp" />
-            <TextView
-                android:id="@+id/searchResultsTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="Результаты поиска"
-                android:textColor="#FFFFFF"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
+                android:layout_marginTop="22dp"
+                android:orientation="vertical"
+                android:visibility="gone">
 
-<!--            <com.example.gamerhub.NonScrollableRecyclerView-->
-<!--                android:id="@+id/searchResultsRecyclerView"-->
-<!--                android:layout_width="match_parent"-->
-<!--                android:layout_height="wrap_content"-->
-<!--                android:layout_marginTop="20dp"-->
-<!--                android:clipToPadding="false"-->
-<!--                android:nestedScrollingEnabled="false"-->
-<!--                android:paddingBottom="20dp"-->
-<!--                android:visibility="gone" />-->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Статьи и публикации"
+                    android:textColor="#FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/searchPostsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/searchPlayersSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Игроки"
+                    android:textColor="#FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/searchPlayersContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
 
         </LinearLayout>
-
     </androidx.core.widget.NestedScrollView>
-
 </androidx.constraintlayout.widget.ConstraintLayout>
