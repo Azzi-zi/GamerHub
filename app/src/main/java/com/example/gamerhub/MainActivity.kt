@@ -1177,35 +1177,36 @@ class MainActivity : AppCompatActivity() {
     // SEARCH — ПОИСК
     // ============================================================
 
-    // Открывает страницу поиска игр.
+    // Открывает единый экран поиска игр, публикаций и игроков.
     private fun openSearchPage() {
 
-        // Загружаем XML-разметку поиска.
+        // Загружаем XML-разметку глобального поиска.
         openPage(R.layout.screen_search)
 
         // Получаем View открытого экрана.
         val view = pageContainer.getChildAt(0)
 
-        // Создаём менеджер поиска.
-        SearchManager(
-
-            // Передаём Activity.
-            this,
-
-            // Передаём репозиторий игр.
-            repository,
-
-            // Передаём контейнер страниц.
-            pageContainer
-
-        ) { game ->
+        // Подключаем единый менеджер поиска.
+        GlobalSearchManager(
+            activity = this,
+            repository = repository,
 
             // При выборе игры открываем её подробную страницу.
-            openGameDetails(game)
+            onGameClick = { game ->
+                openGameDetails(game)
+            },
 
-        }.setup(view)
+            // При выборе публикации открываем её подробную страницу.
+            onPostClick = { post ->
+                openPostDetails(post)
+            },
+
+            // При выборе игрока открываем его публичный профиль.
+            onPlayerClick = { userId ->
+                openPublicProfile(userId)
+            }
+        ).setup(view)
     }
-
 
     // ============================================================
     // GAME DETAILS — ПОДРОБНАЯ СТРАНИЦА ИГРЫ
