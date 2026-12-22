@@ -1,3 +1,4 @@
+
 package com.example.gamerhub
 
 import android.graphics.Color
@@ -12,21 +13,27 @@ import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Менеджер отвечает за экран поиска игр.
-//
-// Он выполняет следующие задачи:
-// 1. Загружает каталог игр.
-// 2. Показывает популярные игры.
-// 3. Выполняет поиск по названию.
-// 4. Фильтрует игры по категориям.
-// 5. Кэширует загруженные данные, чтобы не обращаться к базе повторно.
-// 6. Обрабатывает нажатия на карточки игр.
+/**
+ * Управляет экраном поиска игр GamerHub.
+ *
+ * Отвечает за:
+ * - загрузку каталога игр;
+ * - отображение популярных игр;
+ * - поиск по названию, жанру и описанию;
+ * - фильтрацию по категориям;
+ * - отмену устаревших запросов;
+ * - кэширование загруженного каталога.
+ *
+ * Внешний дизайн экрана находится в screen_search.xml
+ * и этим классом не изменяется.
+ */
 class SearchManager(
     private val activity: MainActivity,
     private val repository: GameRepository,
@@ -34,106 +41,85 @@ class SearchManager(
     private val onGameClick: (Game) -> Unit
 ) {
 
-    // Кэш всего каталога игр.
-    // Если данные уже загружены, повторно обращаться к базе не нужно.
+    // Весь каталог игр, полученный из репозитория.
+    // null означает, что каталог ещё не загружен.
     private var cachedGames: List<Game>? = null
 
-    // Кэш восьми популярных игр.
-    // Используется для первоначального отображения на экране поиска.
-    private var cachedPopularGames: List<Game>? = null
-
-    // Задача корутины, которая выполняет поиск.
-    // Нужна, чтобы отменять предыдущий поиск при вводе нового текста.
+    // Текущая корутина поиска.
+    // При новом вводе предыдущая задача отменяется.
     private var searchJob: Job? = null
 
-    // Версия текущего поиска.
-    // Помогает не показывать результаты устаревшего запроса.
+    // Версия поискового запроса.
+    // Не позволяет старым результатам перезаписывать новые.
     private var searchVersion = 0
 
-    // Текущая выбранная категория.
-    // По умолчанию отображаются все игры.
+    // Выбранная категория.
     private var selectedCategory = "Все"
 
-    // Настройка экрана поиска.
+    // Ссылки на элементы интерфейса.
+    private lateinit var searchInput: EditText
+    private lateinit var clearButton: ImageView
+    private lateinit var resultsTitle: TextView
+    private lateinit var recyclerView: RecyclerView
+
+    // Кнопки категорий.
+    private lateinit var categoryAll: TextView
+    private lateinit var categoryAction: TextView
+    private lateinit var categoryRpg: TextView
+    private lateinit var categorySandbox: TextView
+    private lateinit var categoryOnline: TextView
+
+    // Настраивает экран поиска.
     fun setup(view: View) {
 
-        // Поле ввода названия игры.
-        val searchInput =
-            view.findViewById<EditText>(R.id.searchGamesInput)
+        // Получаем элементы из существующей XML-разметки.
+        searchInput = view.findViewById(R.id.searchGamesInput)
+        clearButton = view.findViewById(R.id.clearSearchButton)
+        resultsTitle = view.findViewById(R.id.searchResultsTitle)
+        recyclerView = view.findViewById(R.id.searchGamesRecyclerView)
 
-        // Кнопка очистки поисковой строки.
-        val clearButton =
-            view.findViewById<ImageView>(R.id.clearSearchButton)
-
-        // Текст над результатами поиска.
-        val resultsTitle =
-            view.findViewById<TextView>(R.id.searchResultsTitle)
-
-        // Кнопки категорий.
-        val categoryAll =
-            view.findViewById<TextView>(R.id.categoryAll)
-
-        val categoryAction =
-            view.findViewById<TextView>(R.id.categoryAction)
-
-        val categoryRpg =
-            view.findViewById<TextView>(R.id.categoryRpg)
-
-        val categorySandbox =
-            view.findViewById<TextView>(R.id.categorySandbox)
-
-        val categoryOnline =
-            view.findViewById<TextView>(R.id.categoryOnline)
-
-        // Популярные поисковые запросы.
-        val trendingMinecraft =
-            view.findViewById<TextView>(R.id.trendingMinecraft)
-
-        val trendingGenshin =
-            view.findViewById<TextView>(R.id.trendingGenshin)
-
-        val trendingGta =
-            view.findViewById<TextView>(R.id.trendingGta)
-
-        // RecyclerView, в котором будут отображаться найденные игры.
-        val recyclerView =
-            view.findViewById<RecyclerView>(R.id.searchGamesRecyclerView)
+        categoryAll = view.findViewById(R.id.categoryAll)
+        categoryAction = view.findViewById(R.id.categoryAction)
+        categoryRpg = view.findViewById(R.id.categoryRpg)
+        categorySandbox = view.findViewById(R.id.categorySandbox)
+        categoryOnline = view.findViewById(R.id.categoryOnline)
 
         // Размещаем карточки игр в две колонки.
         recyclerView.layoutManager = GridLayoutManager(activity, 2)
 
-        // Отключаем самостоятельную прокрутку RecyclerView.
-        // Это полезно, если он находится внутри другого прокручиваемого контейнера.
+        // Прокрутка выполняется внешним NestedScrollView.
         recyclerView.isNestedScrollingEnabled = false
 
-        // Загружаем игры для первоначального отображения.
-        loadSearchGames(recyclerView, resultsTitle)
+        // Настраиваем внешний вид категорий.
+        updateCategoryButtons()
 
-        // Выбирает категорию и обновляет список игр.
-        fun selectCategory(category: String) {
+        // Подключаем обработчики категорий.
+        setupCategories()
 
-            // Запоминаем выбранную категорию.
-            selectedCategory = category
+        // Подключаем поисковую строку.
+        setupSearchInput()
 
-            // Обновляем внешний вид кнопок категорий.
-            updateCategoryButtons(
-                categoryAll,
-                categoryAction,
-                categoryRpg,
-                categorySandbox,
-                categoryOnline
-            )
+        // Подключаем популярные запросы.
+        setupPopularQueries(view)
 
-            // Показываем игры, подходящие под выбранную категорию
-            // и текущий поисковый запрос.
-            showFilteredGames(
-                recyclerView,
-                resultsTitle,
-                searchInput.text.toString()
-            )
-        }
+        // Кнопка «Все» рядом с заголовком популярных игр.
+        view.findViewById<TextView>(R.id.searchSeeAll)
+            ?.setOnClickListener {
 
-        // Обработчики нажатий на категории.
+                selectedCategory = "Все"
+                updateCategoryButtons()
+
+                // Очищаем запрос и показываем весь каталог.
+                searchInput.text.clear()
+                renderCurrentResults()
+            }
+
+        // Загружаем каталог при открытии страницы.
+        loadInitialGames()
+    }
+
+    // Настраивает переключение категорий.
+    private fun setupCategories() {
 
         categoryAll.setOnClickListener {
             selectCategory("Все")
@@ -154,12 +140,53 @@ class SearchManager(
         categoryOnline.setOnClickListener {
             selectCategory("Online")
         }
+    }
 
-        // Отслеживаем изменения текста в поисковой строке.
+    // Выбирает категорию и обновляет результаты.
+    private fun selectCategory(category: String) {
+
+        selectedCategory = category
+
+        updateCategoryButtons()
+
+        // Повторно фильтруем текущий запрос.
+        renderCurrentResults()
+    }
+
+    // Обновляет внешний вид кнопок категорий.
+    private fun updateCategoryButtons() {
+
+        val buttons = mapOf(
+            "Все" to categoryAll,
+            "Action" to categoryAction,
+            "RPG" to categoryRpg,
+            "Sandbox" to categorySandbox,
+            "Online" to categoryOnline
+        )
+
+        buttons.forEach { (category, button) ->
+
+            val selected = category == selectedCategory
+
+            button.setTextColor(
+                if (selected) Color.WHITE else Color.LTGRAY
+            )
+
+            button.setBackgroundResource(
+                if (selected) {
+                    R.drawable.bg_category_active
+                } else {
+                    R.drawable.bg_category
+                }
+            )
+        }
+    }
+
+    // Настраивает поисковую строку.
+    private fun setupSearchInput() {
+
         searchInput.addTextChangedListener(object : TextWatcher {
 
-            // Вызывается перед изменением текста.
-            // Здесь нам ничего делать не нужно.
             override fun beforeTextChanged(
                 s: CharSequence?,
                 start: Int,
@@ -167,7 +194,6 @@ class SearchManager(
                 after: Int
             ) = Unit
 
-            // Вызывается после изменения текста.
             override fun onTextChanged(
                 s: CharSequence?,
                 start: Int,
@@ -175,290 +201,208 @@ class SearchManager(
                 count: Int
             ) {
 
-                // Получаем введённый текст и убираем пробелы по краям.
                 val query = s?.toString()?.trim().orEmpty()
 
-                // Показываем кнопку очистки только тогда,
-                // когда поисковая строка не пустая.
+                // Показываем крестик только при наличии текста.
                 clearButton.visibility =
                     if (query.isEmpty()) View.GONE else View.VISIBLE
 
-                // Отменяем предыдущий поиск, если пользователь
-                // продолжает вводить текст.
-                searchJob?.cancel()
-
-                // Увеличиваем номер текущего поиска.
-                searchVersion++
-
-                // Сохраняем номер именно этого запроса.
-                val currentVersion = searchVersion
-
-                // Если строка пустая, возвращаем стандартное отображение.
-                if (query.isBlank()) {
-
-                    resultsTitle.visibility = View.GONE
-
-                    showFilteredGames(
-                        recyclerView,
-                        resultsTitle,
-                        ""
-                    )
-
-                    return
-                }
-
-                // Показываем заголовок результатов поиска.
-                resultsTitle.visibility = View.VISIBLE
-                resultsTitle.text = "Поиск..."
-
-                // Запускаем поиск в корутине, привязанной
-                // к жизненному циклу MainActivity.
-                searchJob = activity.lifecycleScope.launch {
-
-                    // Небольшая задержка перед поиском.
-                    // Она позволяет не запускать поиск после каждой буквы.
-                    delay(250)
-
-                    // Получаем каталог из кэша.
-                    // Если кэша нет, загружаем игры из репозитория.
-                    val games = cachedGames ?: getGamesSafely().also {
-                        cachedGames = it
-                    }
-
-                    // Выполняем фильтрацию в фоновом потоке,
-                    // чтобы не блокировать интерфейс приложения.
-                    val filteredGames = withContext(Dispatchers.Default) {
-
-                        filterGamesList(
-                            games,
-                            query,
-                            selectedCategory
-                        )
-                    }
-
-                    // Если за время поиска пользователь ввёл другой запрос,
-                    // не показываем результаты старого поиска.
-                    if (currentVersion != searchVersion) return@launch
-
-                    // Отображаем найденные игры.
-                    displayGames(recyclerView, filteredGames)
-
-                    // Обновляем заголовок с количеством результатов.
-                    resultsTitle.text =
-                        if (filteredGames.isEmpty()) {
-                            "Ничего не найдено"
-                        } else {
-                            "Найдено: ${filteredGames.size}"
-                        }
-                }
+                // Запускаем поиск с новым запросом.
+                search(query)
             }
 
-            // Вызывается после полного изменения текста.
-            // Дополнительные действия здесь не нужны.
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
-        // Очищаем поисковую строку при нажатии на крестик.
+        // Очищаем поисковую строку.
         clearButton.setOnClickListener {
             searchInput.text.clear()
         }
-
-        // Популярный запрос Minecraft.
-        trendingMinecraft.setOnClickListener {
-
-            // Сбрасываем категорию на «Все».
-            selectedCategory = "Все"
-
-            updateCategoryButtons(
-                categoryAll,
-                categoryAction,
-                categoryRpg,
-                categorySandbox,
-                categoryOnline
-            )
-
-            // Вставляем название игры в поисковую строку.
-            searchInput.setText("Minecraft")
-        }
-
-        // Популярный запрос Genshin Impact.
-        trendingGenshin.setOnClickListener {
-
-            selectedCategory = "Все"
-
-            updateCategoryButtons(
-                categoryAll,
-                categoryAction,
-                categoryRpg,
-                categorySandbox,
-                categoryOnline
-            )
-
-            searchInput.setText("Genshin Impact")
-        }
-
-        // Популярный запрос GTA.
-        trendingGta.setOnClickListener {
-
-            selectedCategory = "Все"
-
-            updateCategoryButtons(
-                categoryAll,
-                categoryAction,
-                categoryRpg,
-                categorySandbox,
-                categoryOnline
-            )
-
-            searchInput.setText("GTA")
-        }
     }
 
-    // Загружает игры для первоначального отображения на экране.
-    private fun loadSearchGames(
-        recyclerView: RecyclerView,
-        resultsTitle: TextView
-    ) {
+    // Настраивает популярные поисковые запросы.
+    private fun setupPopularQueries(view: View) {
 
-        // Если список популярных игр уже находится в кэше,
-        // сразу отображаем его.
-        cachedPopularGames?.let { popularGames ->
+        view.findViewById<TextView>(R.id.trendingMinecraft)
+            ?.setOnClickListener {
+                setPopularQuery("Minecraft")
+            }
 
-            displayGames(recyclerView, popularGames)
+        view.findViewById<TextView>(R.id.trendingGenshin)
+            ?.setOnClickListener {
+                setPopularQuery("Genshin Impact")
+            }
 
-            resultsTitle.visibility = View.GONE
+        view.findViewById<TextView>(R.id.trendingGta)
+            ?.setOnClickListener {
+                setPopularQuery("GTA")
+            }
+    }
 
-            return
-        }
+    // Подставляет популярный запрос в поисковую строку.
+    private fun setPopularQuery(query: String) {
 
-        // Если весь каталог уже загружен,
-        // вычисляем популярные игры без обращения к базе данных.
-        cachedGames?.let { games ->
+        selectedCategory = "Все"
+        updateCategoryButtons()
 
-            val popularGames = getPopularGames(games)
+        searchInput.setText(query)
+        searchInput.setSelection(searchInput.text.length)
+    }
 
-            cachedPopularGames = popularGames
+    // Первоначально загружает игры и показывает популярные.
+    private fun loadInitialGames() {
 
-            displayGames(recyclerView, popularGames)
-
-            resultsTitle.visibility = View.GONE
-
-            return
-        }
-
-        // Если кэша ещё нет, загружаем каталог.
         activity.lifecycleScope.launch {
 
             try {
 
-                // Получаем список игр.
                 val games = getGamesSafely()
 
-                // Сохраняем каталог в кэш.
                 cachedGames = games
 
-                // Получаем восемь наиболее популярных игр.
-                val popularGames = getPopularGames(games)
+                // Если пользователь уже успел начать поиск,
+                // не заменяем его результаты популярными играми.
+                if (searchInput.text.isNullOrBlank()) {
+                    showPopularGames()
+                }
 
-                // Сохраняем популярные игры отдельно.
-                cachedPopularGames = popularGames
-
-                // Отображаем популярные игры.
-                displayGames(recyclerView, popularGames)
-
-                resultsTitle.visibility = View.GONE
+            } catch (e: CancellationException) {
+                throw e
 
             } catch (e: Exception) {
 
-                // Записываем ошибку в Logcat.
                 Log.e(
                     "GamerHubSearch",
-                    "Ошибка загрузки каталога",
+                    "Ошибка первоначальной загрузки игр",
                     e
                 )
 
-                // Показываем сообщение об ошибке.
                 resultsTitle.visibility = View.VISIBLE
                 resultsTitle.text = "Не удалось загрузить игры"
             }
         }
     }
 
-    // Получаем восемь игр с наибольшим количеством лайков.
-    private fun getPopularGames(games: List<Game>): List<Game> {
+    // Запускает поиск с задержкой.
+    private fun search(rawQuery: String) {
 
-        return games
+        val query = rawQuery.trim()
 
-            // Сначала сортируем игры по количеству лайков
-            // от большего к меньшему.
-            .sortedWith(
-                compareByDescending<Game> { it.likesCount }
+        // Отменяем предыдущий поиск.
+        searchJob?.cancel()
 
-                    // Если количество лайков одинаковое,
-                    // сортируем игры по названию.
-                    .thenBy { it.title.lowercase() }
-            )
+        // Создаём новую версию запроса.
+        searchVersion++
+        val currentVersion = searchVersion
 
-            // Оставляем только первые восемь игр.
-            .take(8)
-    }
-
-    // Показывает игры с учётом поискового запроса и категории.
-    private fun showFilteredGames(
-        recyclerView: RecyclerView,
-        resultsTitle: TextView,
-        query: String
-    ) {
-
-        // Получаем каталог из кэша.
-        val games = cachedGames
-
-        // Если каталог ещё не загружен,
-        // запускаем его загрузку.
-        if (games == null) {
-
-            loadSearchGames(recyclerView, resultsTitle)
-
-            return
-        }
-
-        // Если поиск пустой и выбрана категория «Все»,
-        // показываем только восемь популярных игр.
-        if (query.isBlank() && selectedCategory == "Все") {
-
-            // Используем готовый кэш популярных игр,
-            // либо рассчитываем его из общего каталога.
-            val popularGames = cachedPopularGames ?: getPopularGames(games).also {
-                cachedPopularGames = it
-            }
-
-            displayGames(recyclerView, popularGames)
+        // Если запрос пустой, возвращаем популярные игры
+        // или весь каталог, если выбрана другая категория.
+        if (query.isBlank()) {
 
             resultsTitle.visibility = View.GONE
 
+            renderCurrentResults()
             return
         }
 
-        // Фильтруем весь каталог по запросу и категории.
-        val filteredGames = filterGamesList(
+        // Показываем пользователю состояние поиска.
+        resultsTitle.visibility = View.VISIBLE
+        resultsTitle.text = "Поиск..."
+
+        searchJob = activity.lifecycleScope.launch {
+
+            try {
+
+                // Debounce: ждём 300 мс после последнего ввода.
+                delay(300)
+
+                // Получаем каталог из кэша или загружаем его.
+                val games = cachedGames ?: getGamesSafely().also {
+                    cachedGames = it
+                }
+
+                // Фильтруем игры в фоновом потоке.
+                val filteredGames = withContext(Dispatchers.Default) {
+                    filterGames(
+                        games = games,
+                        query = query,
+                        category = selectedCategory
+                    )
+                }
+
+                // Если появился новый запрос, игнорируем этот результат.
+                if (currentVersion != searchVersion) return@launch
+
+                displayGames(filteredGames)
+
+                resultsTitle.text =
+                    if (filteredGames.isEmpty()) {
+                        "Ничего не найдено"
+                    } else {
+                        "Найдено: ${filteredGames.size}"
+                    }
+
+            } catch (e: CancellationException) {
+
+                // Отмена предыдущего поиска является нормальной ситуацией.
+                throw e
+
+            } catch (e: Exception) {
+
+                Log.e(
+                    "GamerHubSearch",
+                    "Ошибка выполнения поиска",
+                    e
+                )
+
+                if (currentVersion == searchVersion) {
+                    resultsTitle.text =
+                        "Не удалось выполнить поиск"
+                }
+            }
+        }
+    }
+
+    // Обновляет результаты при смене категории или очистке запроса.
+    private fun renderCurrentResults() {
+
+        val query = searchInput.text.toString().trim()
+
+        // Если каталог ещё не загружен,
+        // ждём его загрузки.
+        val games = cachedGames
+
+        if (games == null) {
+
+            resultsTitle.visibility = View.VISIBLE
+            resultsTitle.text = "Загружаем игры..."
+
+            return
+        }
+
+        if (query.isBlank() && selectedCategory == "Все") {
+            showPopularGames()
+            return
+        }
+
+        // Отменяем старый поиск и делаем его результаты неактуальными.
+        searchJob?.cancel()
+        searchVersion++
+
+        val filteredGames = filterGames(
             games,
             query,
             selectedCategory
         )
 
-        // Отображаем результат фильтрации.
-        displayGames(recyclerView, filteredGames)
+        displayGames(filteredGames)
 
-        // Если поисковая строка пустая,
-        // заголовок результатов не нужен.
         if (query.isBlank()) {
 
             resultsTitle.visibility = View.GONE
 
         } else {
 
-            // Если пользователь что-то ищет,
-            // показываем количество найденных игр.
             resultsTitle.visibility = View.VISIBLE
 
             resultsTitle.text =
@@ -470,8 +414,25 @@ class SearchManager(
         }
     }
 
-    // Фильтрует список игр по названию и жанру.
-    private fun filterGamesList(
+    // Показывает восемь наиболее популярных игр.
+    private fun showPopularGames() {
+
+        val games = cachedGames ?: return
+
+        val popularGames = games
+            .sortedWith(
+                compareByDescending<Game> { it.likesCount }
+                    .thenBy { it.title.lowercase() }
+            )
+            .take(8)
+
+        displayGames(popularGames)
+
+        resultsTitle.visibility = View.GONE
+    }
+
+    // Фильтрует игры по запросу и выбранной категории.
+    private fun filterGames(
         games: List<Game>,
         query: String,
         category: String
@@ -479,100 +440,75 @@ class SearchManager(
 
         return games.filter { game ->
 
-            // Проверяем, подходит ли игра под поисковый запрос.
-            // Если запрос пустой, подходят все игры.
+            // Проверяем название, жанр и описание.
             val matchesQuery =
                 query.isBlank() ||
-                        game.title.contains(query, ignoreCase = true)
+                        game.title.contains(query, ignoreCase = true) ||
+                        game.genre.contains(query, ignoreCase = true) ||
+                        game.description.contains(query, ignoreCase = true)
 
-            // Проверяем, подходит ли игра под выбранную категорию.
-            // Если выбрана категория «Все», подходят все жанры.
-            val matchesCategory =
-                category == "Все" ||
-                        game.genre.contains(category, ignoreCase = true)
+            // Проверяем выбранную категорию.
+            val matchesCategory = when (category) {
 
-            // Игра должна соответствовать обоим условиям.
+                "Все" -> true
+
+                "Action" ->
+                    game.genre.contains("Action", true) ||
+                            game.genre.contains("Экшен", true) ||
+                            game.genre.contains("Action-adventure", true)
+
+                "RPG" ->
+                    game.genre.contains("RPG", true) ||
+                            game.genre.contains("Role-playing", true)
+
+                "Sandbox" ->
+                    game.genre.contains("Sandbox", true) ||
+                            game.genre.contains("Песочница", true)
+
+                "Online" ->
+                    game.genre.contains("Online", true) ||
+                            game.genre.contains("Multiplayer", true) ||
+                            game.genre.contains("Онлайн", true)
+
+                else -> true
+            }
+
             matchesQuery && matchesCategory
         }
     }
 
-    // Отображает переданный список игр в RecyclerView.
-    private fun displayGames(
-        recyclerView: RecyclerView,
-        games: List<Game>
-    ) {
+    // Отображает список игр.
+    private fun displayGames(games: List<Game>) {
 
-        // Создаём адаптер для карточек игр.
-        // GameAdapter отвечает за заполнение карточек данными.
         recyclerView.adapter = GameAdapter(
             games,
             repository,
             activity
         ) { game ->
 
-            // Передаём выбранную игру в обработчик,
-            // который был передан при создании SearchManager.
+            // Открываем выбранную игру.
             onGameClick(game)
         }
     }
 
-    // Обновляет внешний вид кнопок категорий.
-    private fun updateCategoryButtons(
-        categoryAll: TextView,
-        categoryAction: TextView,
-        categoryRpg: TextView,
-        categorySandbox: TextView,
-        categoryOnline: TextView
-    ) {
-
-        // Связываем название категории с соответствующей кнопкой.
-        val buttons = mapOf(
-            "Все" to categoryAll,
-            "Action" to categoryAction,
-            "RPG" to categoryRpg,
-            "Sandbox" to categorySandbox,
-            "Online" to categoryOnline
-        )
-
-        // Проходим по всем кнопкам категорий.
-        buttons.forEach { (category, button) ->
-
-            // Проверяем, выбрана ли текущая категория.
-            val selected = category == selectedCategory
-
-            // Меняем цвет текста в зависимости от выбора.
-            button.setTextColor(
-                if (selected) Color.WHITE else Color.LTGRAY
-            )
-
-            // Меняем фон выбранной и невыбранной кнопки.
-            button.setBackgroundResource(
-                if (selected) {
-                    R.drawable.bg_category_active
-                } else {
-                    R.drawable.bg_category
-                }
-            )
-        }
-    }
-
-    // Безопасно загружает игры из репозитория.
+    // Безопасно получает игры из репозитория.
     //
-    // Сначала пытается получить данные из основного источника.
-    // Если это не получается, пробует загрузить локальные игры.
+    // Сначала используется Firestore.
+    // Если облачная загрузка не удалась, пробуем Room.
     private suspend fun getGamesSafely(): List<Game> {
 
         return try {
 
-            // Работа с базой данных выполняется в IO-потоке.
             withContext(Dispatchers.IO) {
-
                 repository.getGames()
             }
 
+        } catch (e: CancellationException) {
+
+            throw e
+
         } catch (e: Exception) {
 
-            // Записываем ошибку загрузки основного каталога.
             Log.e(
                 "GamerHubSearch",
                 "Ошибка загрузки игр из Firestore",
@@ -581,25 +517,23 @@ class SearchManager(
 
             try {
 
-                // Если основной источник недоступен,
-                // пробуем получить игры из локальной базы.
                 withContext(Dispatchers.IO) {
-
                     repository.getLocalGames()
                 }
 
+            } catch (localException: CancellationException) {
+
+                throw localException
+
             } catch (localException: Exception) {
 
-                // Записываем ошибку локальной загрузки.
                 Log.e(
                     "GamerHubSearch",
-                    "Ошибка загрузки локальных игр",
+                    "Ошибка загрузки игр из Room",
                     localException
                 )
 
-                // Если оба источника недоступны,
-                // возвращаем пустой список.
-                emptyList()
+                throw localException
             }
         }
     }
